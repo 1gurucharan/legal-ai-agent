@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>⚖️ Legal AI Assistant</title>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<!-- Markdown -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<style>
+* {margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;}
+
+body {
+    display:flex;
+    height:100vh;
+    background:#f5f5f5;
+    transition:0.3s;
+}
+
+body.dark {
+    background:#0f172a;
+    color:white;
+}
+
+/* Sidebar */
+.sidebar {
+    width:260px;
+    background:linear-gradient(180deg,#1e3c72,#2a5298);
+    color:white;
+    padding:20px;
+    display:flex;
+    flex-direction:column;
+}
+
+.sidebar h2 {margin-bottom:20px;}
+
+.sidebar button {
+    margin:5px 0;
+    padding:10px;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+    background:white;
+    color:#2a5298;
+    font-weight:500;
+    transition:0.3s;
+}
+
+.sidebar button:hover {transform:scale(1.05);}
+
+/* Main */
+.main {flex:1;display:flex;flex-direction:column;}
+
+.header {
+    background:#2a5298;
+    color:white;
+    padding:15px;
+    display:flex;
+    justify-content:space-between;
+}
+
+/* Chat */
+#chat {
+    flex:1;
+    padding:20px;
+    overflow-y:auto;
+}
+
+/* Messages */
+.msg {
+    max-width:70%;
+    padding:12px;
+    margin:10px 0;
+    border-radius:12px;
+    animation:fadeIn 0.3s ease;
+}
+
+.user {
+    background:#d1e7dd;
+    margin-left:auto;
+}
+
+.bot {
+    background:white;
+    border:1px solid #ddd;
+}
+
+body.dark .bot {
+    background:#1e293b;
+    border:none;
+}
+
+/* Markdown Styling */
+.msg h1 {font-size:18px;color:#2a5298;margin-bottom:8px;}
+.msg h2 {font-size:16px;margin-top:10px;}
+.msg ul {padding-left:20px;}
+.msg li {margin-bottom:5px;}
+.msg p {line-height:1.6;margin:5px 0;}
+
+/* Input */
+.input-area {
+    display:flex;
+    padding:15px;
+    border-top:1px solid #ddd;
+}
+
+input {
+    flex:1;
+    padding:12px;
+    border-radius:8px;
+    border:1px solid #ccc;
+}
+
+button.send {
+    margin-left:10px;
+    padding:12px;
+    background:#2a5298;
+    color:white;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+button.send:hover {background:#1e3c72;}
+
+/* Animation */
+@keyframes fadeIn {
+    from {opacity:0; transform:translateY(10px);}
+    to {opacity:1; transform:translateY(0);}
+}
+
+/* Responsive */
+@media(max-width:768px){
+    .sidebar{display:none;}
+}
+</style>
+</head>
+
+<body>
+
+<!-- Sidebar -->
+<div class="sidebar">
+    <h2>⚖️ Legal AI</h2>
+    <button onclick="newChat()">➕ New Chat</button>
+    <button onclick="loadHistory()">📜 History</button>
+    <button onclick="toggleTheme()">🌗 Toggle Theme</button>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+    <div class="header">
+        <span>Legal Assistant 🤖</span>
+        <span>🎤 Voice Enabled</span>
+    </div>
+
+    <div id="chat"></div>
+
+    <div class="input-area">
+        <input id="question" placeholder="Ask your legal question...">
+        <button class="send" onclick="ask()">Send</button>
+        <button class="send" onclick="startVoice()">🎤</button>
+    </div>
+
+</div>
+
+<script>
+const chat = document.getElementById("chat");
+
+/* Add Message */
+function addMessage(text, type){
+    let div = document.createElement("div");
+    div.className = "msg " + type;
+    div.innerHTML = marked.parse(text);
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+}
+
+/* Streaming Ask */
+function ask(){
+    let q = document.getElementById("question").value;
+    if(!q) return alert("Enter question");
+
+    addMessage(q,"user");
+    document.getElementById("question").value="";
+
+    let div = document.createElement("div");
+    div.className="msg bot";
+    chat.appendChild(div);
+
+    let fullText = "";
+
+    fetch("/ask/",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({question:q})
+    }).then(res=>{
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+
+        function read(){
+            reader.read().then(({done,value})=>{
+                if(done) return;
+
+                fullText += decoder.decode(value);
+                div.innerHTML = marked.parse(fullText);
+
+                chat.scrollTop = chat.scrollHeight;
+                read();
+            });
+        }
+        read();
+    });
+}
+
+/* History */
+function loadHistory(){
+    fetch("/history/")
+    .then(res=>res.json())
+    .then(data=>{
+        chat.innerHTML="";
+        data.forEach(i=>{
+            addMessage(i.question,"user");
+            addMessage(i.answer,"bot");
+        });
+    });
+}
+
+/* New Chat */
+function newChat(){
+    chat.innerHTML="";
+}
+
+/* Dark Mode */
+function toggleTheme(){
+    document.body.classList.toggle("dark");
+}
+
+/* Voice Input */
+function startVoice(){
+    if(!('webkitSpeechRecognition' in window)){
+        alert("Voice not supported");
+        return;
+    }
+
+    let rec = new webkitSpeechRecognition();
+    rec.lang="en-IN";
+
+    rec.onresult = e=>{
+        document.getElementById("question").value = e.results[0][0].transcript;
+    };
+
+    rec.start();
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,6 @@
+Django
+djangorestframework
+langchain
+openai
+python-dotenv
+requests
